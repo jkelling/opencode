@@ -10,11 +10,13 @@ mod sweep;
 pub mod code_paths;
 pub mod content;
 pub mod data;
+pub mod download;
 pub mod delimited;
 mod frontmatter;
 pub mod host;
 pub mod html;
 pub mod image;
+mod jobs;
 mod label_find;
 pub mod link_tip;
 pub mod links;
@@ -28,6 +30,7 @@ pub mod poll;
 mod table_view;
 pub mod trace;
 mod tree_machine;
+pub mod upload;
 pub mod video;
 pub mod view;
 pub mod viewer;
@@ -56,8 +59,9 @@ pub use markdown::{
     WRAP_STORAGE_KEY, WRAP_STORAGE_NS, WrapPrefs, file_find_step, scroll_to_heading,
     set_file_wrap, sync_rendered_find, toggle_rendered,
 };
+pub use jobs::{apply_reply, execute_job};
 pub use ops::{
-    apply_reply, ensure_file_loaded, ensure_workspace_files, execute_job, filtered_files,
+    ensure_file_loaded, ensure_workspace_files, filtered_files,
     filtered_sidebar_files, on_tree_shown, open_workspace_file, open_workspace_file_at,
     open_workspace_file_for_session, open_workspace_file_source, open_workspace_file_viewer,
     prepare_preview_reload, read_file, read_script_file, refresh_workspace_tree, request_file_search,
@@ -138,6 +142,8 @@ pub struct SessionFiles {
     pub docs_rev: u64,
     /// What the narrow window's Files view shows (`narrow`).
     pub narrow: narrow::NarrowFiles,
+    /// Monotonic revision bumped when upload queue rows for this session change.
+    pub upload_rev: u64,
 }
 
 type VisibleTreeCache = (u64, usize, std::rc::Rc<[usize]>, u64);
@@ -202,6 +208,7 @@ impl Default for SessionFiles {
             tree_rev: 0,
             docs_rev: 0,
             narrow: narrow::NarrowFiles::default(),
+            upload_rev: 0,
         }
     }
 }
@@ -558,6 +565,10 @@ pub struct FilesPane {
     /// cleared on session switch so background script docs evict under hidden-tab budgets).
     pub(crate) mounted_script_pins: std::cell::RefCell<VecDeque<(String, String)>>,
     pub(crate) waker: Option<Waker>,
+    /// Workspace upload picker/queue and compact progress rows (wide and narrow Files views).
+    pub uploads: upload::Uploads,
+    /// Explicit per-(session, server, path) download state machine and compact progress rows.
+    pub downloads: download::Downloads,
     /// The zoom a picture's stage acts on while no picture is open.
     pub spare_zoom: rune_kit::StageZoom,
     /// The open picture's stage, as last laid out.
@@ -614,6 +625,8 @@ impl Default for FilesPane {
             pending_script_reads: Default::default(),
             mounted_script_pins: Default::default(),
             waker: None,
+            uploads: upload::Uploads::default(),
+            downloads: download::Downloads::default(),
             spare_zoom: rune_kit::StageZoom::default(),
             stage_size: Default::default(),
             fullscreen_video: None,
@@ -749,6 +762,8 @@ impl FilesPane {
         opencode_code_view::register_syntax_waker(waker.clone());
         self.reads.set_waker(waker.clone());
         self.find_fetches.values().for_each(|entry| entry.fetch.set_waker(waker.clone()));
+        self.uploads.set_waker(waker.clone());
+        self.downloads.set_waker(waker.clone());
         self.waker = Some(waker);
     }
 }

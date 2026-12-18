@@ -444,6 +444,9 @@ pub(super) fn apply(app: &mut App, plugin: &std::rc::Rc<str>, request: Request, 
                 finish_once(&done, forwarded.map_or(Data::Nil, |p| Data::String(p.to_owned())));
             });
         }
+        Request::UploadFiles { session_id, folder } => {
+            crate::files::split::upload_pick(app, &session_id, folder.as_deref(), tx);
+        }
         Request::PickFile { options, multiple, done } => {
             let done = RefCell::new(Some(done));
             if multiple {

@@ -34,7 +34,7 @@ pub(crate) use self::pending::{
     open_review_for_session, prepare_route, read_file, refresh_review_on_open,
     refresh_workspace_tree, reload_file, request_file_search, request_sidebar_file_search,
     set_session_change_mode, set_session_change_mode_bg, show_html_source, show_review,
-    submit_files_filter, toggle_workspace_dir, tree_expand_workspace, tree_reveal,
+    submit_files_filter, toggle_workspace_dir, tree_expand_workspace, tree_reveal, upload_pick,
 };
 use self::pending::PendingWorkspaceAction;
 pub(crate) use self::vtable::WorkspaceCodeModule;

@@ -79,6 +79,9 @@ impl binding::Service for WorkspaceHost {
         super::super::native::files::open_file_spec(ctx, session_id, path, options)
     }
 
+    fn upload_files(&self, _ctx: &mut HostCtx<'_>, session_id: String, folder: Option<String>) -> JsResult<()> { super::workspace_fs::upload_files_spec(&self.vmx.half, session_id, folder) }
+    fn uploading(&self, _ctx: &mut HostCtx<'_>, session_id: String) -> JsResult<bool> { Ok(super::workspace_fs::uploading_spec(&session_id)) }
+
     fn list_dir_async(&self, _ctx: &mut HostCtx<'_>, path: Option<String>, done: TypedCompleter<Vec<spec::DirEntry>>) -> JsResult<()> {
         list_dir(path.unwrap_or_default(), done);
         Ok(())

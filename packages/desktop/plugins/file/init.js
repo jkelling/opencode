@@ -80,6 +80,21 @@ module.exports = plugin.defineWindow((ctx) => {
         },
     });
 
+    // Opens the multi-file picker to upload into the session's workspace.
+    ctx.AddCommand({
+        id: "upload",
+        title: I18n.T("upload"),
+        group: I18n.T("command.category.view"),
+        section: "session",
+        requiresSession: true,
+        run() {
+            const session = Sessions.Routed();
+            if (session) {
+                Workspace.UploadFiles(session.id);
+            }
+        },
+    });
+
     // Opens a workspace file for the agent, as Desktop's file plugin's `open_file` does.
     ctx.AddMcpTool({
         name: "open_file",

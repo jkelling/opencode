@@ -248,6 +248,8 @@ impl crate::FilesPane {
             || self.fullscreen_video_needs_reconcile()
             || self.pending_dir_batches.get() > 0
             || self.reads.has_active()
+            || self.uploads.has_pending()
+            || self.downloads.has_pending()
             || !self.find_fetches.is_empty()
             || self.shown != self.shown_watched
             || !self.pending_mounted_images.borrow().is_empty()
@@ -457,7 +459,9 @@ fn location(directory: &str) -> String {
     format!("location%5Bdirectory%5D={}", percent_encode(directory))
 }
 
-/// Elevated remote read limit for raster images (`128 MiB` native; `64 MiB` wasm32).
+/// Elevated remote read limit for raster images (`128 MiB` native; `64 MiB` wasm32). Only known
+/// image extensions get this budget; extensionless/unknown binary files keep the standard inline
+/// cap (and are still magic-sniffed as PNG/JPEG by `payload` when small enough to load).
 #[cfg(not(target_arch = "wasm32"))]
 const MAX_REMOTE_IMAGE_BYTES: u64 = 128 << 20;
 #[cfg(target_arch = "wasm32")]
@@ -504,25 +508,45 @@ pub async fn fetch_live_file_payload(server: &Server, directory: &str, path: &st
         };
         return read_payload(path, res);
     }
-    // A file outside the session's folder is read with its own folder as the Location and its
-    // name as the path, as Desktop reads it (`/api/fs/read/todo.md?location[directory]=<folder>`).
-    let (read_dir, read_path) = if opencode_kit::path::is_absolute(path) {
-        let folder = opencode_kit::path::parent(path);
-        (if folder.is_empty() { "/" } else { folder }, opencode_kit::path::basename(path))
-    } else {
-        (directory, path)
-    };
-    let url = format!("/api/fs/read/{}?{}", encode_fs_path(read_path), location(read_dir));
+    let (read_path, url) = file_read_target(path, directory);
     let res = match limit {
         Some(max) => server.get_bytes_with_limit(&url, max).await,
         None => server.get_bytes(&url).await,
     };
-    match read_payload(read_path, res) {
+    match read_payload(&read_path, res) {
         FilePayload::Missing => {
             if is_live_directory(server, directory, path).await { FilePayload::Directory } else { FilePayload::Missing }
         }
         other => other,
     }
+}
+
+/// The `/api/fs/read/...` target for a real (non-virtual) `path` in `directory`: an absolute
+/// path outside the session's folder is read with its own parent as the location and its name as
+/// the path, as Desktop reads it (`/api/fs/read/todo.md?location[directory]=<folder>`).
+pub fn file_read_target(path: &str, directory: &str) -> (String, String) {
+    let (read_dir, read_path) = if opencode_kit::path::is_absolute(path) {
+        let folder = opencode_kit::path::parent(path);
+        (if folder.is_empty() { "/" } else { folder }, opencode_kit::path::basename(path).to_owned())
+    } else {
+        (directory, path.to_owned())
+    };
+    let url = format!("/api/fs/read/{}?{}", encode_fs_path(&read_path), location(read_dir));
+    (read_path, url)
+}
+
+/// The authenticated read URL for downloading file `path` in `directory`. Virtual skill files
+/// have no direct stream route and keep their Downloads action hidden; machine files use the
+/// server's machine-file read helper.
+pub fn live_download_url(path: &str, directory: &str) -> Option<String> {
+    if is_virtual_skill(path) {
+        return None;
+    }
+    if is_machine_file(path) {
+        return Some(opencode_kit::client::machine_file_route(path));
+    }
+    let (_, url) = file_read_target(path, directory);
+    Some(url)
 }
 
 /// Reports whether `path` is a directory after `/api/fs/read/` returned 404.
@@ -544,7 +568,7 @@ async fn is_live_directory(server: &Server, directory: &str, path: &str) -> bool
 /// What the viewer shows of file `path`'s `bytes`: a picture, a table, a page, text, or a
 /// binary file's size.
 fn payload(path: &str, bytes: Vec<u8>) -> FilePayload {
-    if super::image::is_image(path) {
+    if super::image::is_image(path) || has_image_magic(&bytes) {
         return FilePayload::Image(bytes);
     }
     if super::pdf::is_pdf(path) {
@@ -567,6 +591,13 @@ fn payload(path: &str, bytes: Vec<u8>) -> FilePayload {
         },
         Err(e) => FilePayload::Binary(e.into_bytes().len()),
     }
+}
+
+/// Minimal magic-byte hardening for small extensionless or misnamed PNG/JPEG files: extension
+/// matching stays the fast path, and server MIME/download headers are unaffected.
+fn has_image_magic(bytes: &[u8]) -> bool {
+    bytes.starts_with(&[0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a])
+        || bytes.starts_with(&[0xff, 0xd8, 0xff])
 }
 
 /// Outcome of a live `/api/fs/list` or `/api/fs/find` call, distinguishing a missing workspace

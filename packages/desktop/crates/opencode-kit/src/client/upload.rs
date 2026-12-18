@@ -87,9 +87,38 @@ impl Server {
         }
     }
 
+    /// Like [`Server::upload`], writing raw bytes to workspace-relative `relative_path` inside
+    /// the session's `directory` (`POST /api/experimental/fs/write?location[directory]=...&path=...`)
+    /// instead of the temporary upload area. The caller validates the path; this also refuses
+    /// absolute paths, traversal components, control bytes, and Windows reserved names.
+    pub async fn upload_workspace(&self, directory: &str, relative_path: &str, body: &mut (dyn Read + Send), size: u64, sent: &mut (dyn FnMut(u64) -> bool + Send)) -> Result<String, UploadError> {
+        self.upload_workspace_inner(directory, relative_path, body, size, sent).await
+    }
+
+    /// Like [`Server::upload_workspace`], attaching `tag` on `wasm32` so
+    /// [`Server::abort_upload`] cancels the underlying browser fetch immediately.
+    pub async fn upload_workspace_tagged(&self, tag: &str, directory: &str, relative_path: &str, body: &mut (dyn Read + Send), size: u64, sent: &mut (dyn FnMut(u64) -> bool + Send)) -> Result<String, UploadError> {
+        #[cfg(target_arch = "wasm32")]
+        {
+            let (res, aborted) = ureq_web::with_abort_tag_async(tag, self.upload_workspace_inner(directory, relative_path, body, size, sent)).await;
+            if aborted {
+                return Err(UploadError::Aborted);
+            }
+            res
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let _ = tag;
+            self.upload_workspace_inner(directory, relative_path, body, size, sent).await
+        }
+    }
+
+    async fn upload_workspace_inner(&self, directory: &str, relative_path: &str, body: &mut (dyn Read + Send), size: u64, sent: &mut (dyn FnMut(u64) -> bool + Send)) -> Result<String, UploadError> {
+        let target = validate_workspace_target(relative_path)?;
+        self.upload_target(directory, &target, body, size, sent).await
+    }
+
     async fn upload_inner(&self, directory: &str, name: &str, body: &mut (dyn Read + Send), size: u64, sent: &mut (dyn FnMut(u64) -> bool + Send)) -> Result<String, UploadError> {
-        // What Desktop's request rejects with (`destination.ts:60-64`): its status, or nothing more.
-        let failed = |status: Option<u16>| UploadError::failed(status.map_or_else(|| "Upload failed".to_owned(), |n| format!("Upload failed with status {n}")));
         let info = self.get("/api/info").await.map_err(|e| match e.kind {
             WireKind::Status { status: status @ (401 | 403), .. } => UploadError::Unauthorized(status),
             WireKind::Redirected { status, .. } => UploadError::Redirected(status),
@@ -98,10 +127,15 @@ impl Server {
         })?;
         let tmp = info["paths"]["tmp"].as_str().ok_or_else(|| UploadError::failed("GET /api/info: no paths.tmp"))?;
         let target = format!("{}/uploads/{}/{name}", tmp.trim_end_matches('/'), message_id());
+        self.upload_target(directory, &target, body, size, sent).await
+    }
+
+    async fn upload_target(&self, directory: &str, target: &str, body: &mut (dyn Read + Send), size: u64, sent: &mut (dyn FnMut(u64) -> bool + Send)) -> Result<String, UploadError> {
+        let failed = |status: Option<u16>| UploadError::failed(status.map_or_else(|| "Upload failed".to_owned(), |n| format!("Upload failed with status {n}")));
         let path = format!(
             "/api/experimental/fs/write?location%5Bdirectory%5D={}&path={}",
             encode_component(directory),
-            encode_component(&target)
+            encode_component(target)
         );
         let agent = self.agent();
         #[cfg(target_arch = "wasm32")]
@@ -183,12 +217,30 @@ impl Server {
         let text = read_response_bounded(resp.body_mut(), reader.sent, reader.report)?;
         let v: Value = crate::json::from_str(&text).map_err(|_| failed(None))?;
         let written = v["data"]["path"].as_str().map(str::to_owned).ok_or_else(|| failed(None))?;
-        crate::servers::fs::invalidate_file(&self.base, directory, &target);
+        crate::servers::fs::invalidate_file(&self.base, directory, target);
         if written != target {
             crate::servers::fs::invalidate_file(&self.base, directory, &written);
         }
         Ok(written)
     }
+}
+
+fn validate_workspace_target(raw: &str) -> Result<String, UploadError> {
+    let norm = raw.replace('\\', "/");
+    if norm.is_empty() || norm.starts_with('/') || norm.ends_with('/') {
+        return Err(UploadError::failed("Refusing unsafe workspace upload path"));
+    }
+    let mut out = Vec::new();
+    for part in norm.split('/') {
+        match super::downloads::validate_path_component(part) {
+            Ok(()) => out.push(part),
+            Err("reserved device filename") => {
+                return Err(UploadError::failed("Refusing reserved workspace upload name"));
+            }
+            Err(_) => return Err(UploadError::failed("Refusing unsafe workspace upload path")),
+        }
+    }
+    Ok(out.join("/"))
 }
 
 #[cfg(not(target_arch = "wasm32"))]

@@ -214,10 +214,12 @@ pub(super) fn files_main_frame(
         .child(content)
 }
 
+pub(super) type ArtifactToolbarFn<'a> =
+    &'a dyn Fn(&str, bool, bool, bool, bool, bool, Option<Vec<String>>) -> El;
+
 pub(super) struct CodeAreaHooks<'a> {
     pub(super) menu_open: &'a dyn Fn() -> bool,
-    pub(super) artifact_toolbar:
-        &'a dyn Fn(&str, bool, bool, bool, bool, Option<Vec<String>>) -> El,
+    pub(super) artifact_toolbar: ArtifactToolbarFn<'a>,
     pub(super) find_bar: &'a dyn Fn(&TextEdit, usize, usize, bool) -> El,
     pub(super) html: &'a dyn Fn(
         &Arc<html::Page>,
@@ -290,16 +292,22 @@ pub(super) fn code_area_inner(
                 && doc.is_some_and(|d| d.content().is_text()));
         let meta = media_meta(s, ws, path);
         let menu_open = (hooks.menu_open)();
+        let download_busy = crate::download::can_download(path)
+            && s.files().downloads.busy(
+                session_id,
+                s.live_server().map(|l| l.base.as_str()).unwrap_or(""),
+                path,
+            );
         let root = s.session_directory(session_id).unwrap_or("");
         let tb_hash = artifact_toolbar_hash(
             p,
             (session_id, root, path),
-            [rendered, previewable, source, menu_open],
+            [rendered, previewable, source, menu_open, download_busy],
             &meta,
             s.files().read_width,
         );
         out = out.child(rune::memo("files-artifact-toolbar", tb_hash, || {
-            (hooks.artifact_toolbar)(root, rendered, previewable, source, menu_open, meta)
+            (hooks.artifact_toolbar)(root, rendered, previewable, source, menu_open, download_busy, meta)
         }));
     }
     // Pierre's bar floats over the view it searches, rendered or source.
@@ -405,7 +413,7 @@ pub(super) fn code_area_inner(
 fn artifact_toolbar_hash(
     p: &Pal,
     ids: (&str, &str, &str),
-    flags: [bool; 4],
+    flags: [bool; 5],
     meta: &Option<Vec<String>>,
     width: crate::markdown::ReadWidth,
 ) -> u64 {

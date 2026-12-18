@@ -27,10 +27,11 @@ pub fn filtered_files_view<H: FilesHost + 'static>(
     query: &str,
     kinds: Option<Rc<HashMap<String, String>>>,
 ) -> El {
-    filtered_files_view_with_pick(s, p, session_id, active_path, query, kinds, None)
+    filtered_files_view_with_pick(s, p, session_id, active_path, query, kinds, true, None)
 }
 
 /// Like [`filtered_files_view`], replacing row press handlers with `pick` when provided.
+#[allow(clippy::too_many_arguments)]
 pub fn filtered_files_view_with_pick<H: FilesHost + 'static>(
     s: &H,
     p: &Pal,
@@ -38,6 +39,7 @@ pub fn filtered_files_view_with_pick<H: FilesHost + 'static>(
     active_path: Option<&str>,
     query: &str,
     kinds: Option<Rc<HashMap<String, String>>>,
+    narrow_strip: bool,
     pick: Option<Rc<dyn Fn(El, String) -> El>>,
 ) -> El {
     let Some((filtered, version)) = s
@@ -48,7 +50,7 @@ pub fn filtered_files_view_with_pick<H: FilesHost + 'static>(
         .filter(|(list, _)| !list.is_empty())
     else {
         // `file/browser.tsx:313-315`: "No results found" as a status, inside the list's padding.
-        return col()
+        let empty = col()
             .key("files-filter-empty")
             .role("status")
             .w_full()
@@ -56,6 +58,15 @@ pub fn filtered_files_view_with_pick<H: FilesHost + 'static>(
             .px(16.0)
             .pt(18.0)
             .child(text(opencode_i18n::t!("palette.empty")).font(UI_SMALL).color(p.muted));
+        let strip = if narrow_strip {
+            crate::upload::view_strip_narrow::<H>(s, p, session_id)
+        } else {
+            crate::upload::view_strip::<H>(s, p, session_id)
+        };
+        return match strip {
+            Some(strip) => col().w_full().grow(1.0).min_h(0.0).child(strip).child(empty),
+            None => empty,
+        };
     };
     let count = filtered.len();
     let matched_path: Option<String> = s
@@ -67,6 +78,8 @@ pub fn filtered_files_view_with_pick<H: FilesHost + 'static>(
         .map(str::to_owned);
     let keys_vec = Rc::clone(&filtered);
     let act_owned = active_path.map(str::to_owned);
+    let sid_ctx: Rc<str> = Rc::from(session_id);
+    let sid_rows = session_id.to_owned();
     let pal = *p;
     let list = col()
         .key("files-filter-rows")
@@ -80,7 +93,7 @@ pub fn filtered_files_view_with_pick<H: FilesHost + 'static>(
             count,
             LIST_ROW_H,
             move |_s: &H, i, emit| opencode_ui::virtual_key::emit_prefixed_key("ff:", &keys_vec[i], emit),
-            move |_s: &H, i| {
+            move |s: &H, i| {
                 let path = &filtered[i];
                 let highlighted = matched_path.as_deref().map_or(i == 0, |hp| hp == path);
                 let active = act_owned.as_deref() == Some(path.as_str());
@@ -135,7 +148,12 @@ pub fn filtered_files_view_with_pick<H: FilesHost + 'static>(
                 };
                 let status = kinds.as_ref().and_then(|k| k.get(path.as_str())).and_then(|k| kind_status(k));
                 let r = r.children(status.map(|st| chrome::change_letter(&pal, st)));
-                attach_open_in_context::<H>(r, id)
+                let is_dir = s
+                    .files()
+                    .sessions
+                    .get(&sid_rows)
+                    .is_some_and(|w| w.known_dirs.contains(path.as_str()));
+                attach_open_in_context::<H>(r, id, is_dir, Rc::clone(&sid_ctx))
             },
         )
         .virtual_rows_version(version);
@@ -143,5 +161,14 @@ pub fn filtered_files_view_with_pick<H: FilesHost + 'static>(
     // (`padding: 4px 8px 12px; overflow: auto`, session-ui `session-review-v2.css`), with
     // `scrollbar.css`'s bar, so its rows reach the pane's 8 px inset.
     let scroll = opencode_ui::scroller::scroller("files-filter-scroll").build::<H>(p, col().w_full().grow(1.0).min_h(0.0), list);
-    col().w_full().grow(1.0).min_h(0.0).child(scroll)
+    let out = col().w_full().grow(1.0).min_h(0.0).child(scroll);
+    let strip = if narrow_strip {
+        crate::upload::view_strip_narrow::<H>(s, p, session_id)
+    } else {
+        crate::upload::view_strip::<H>(s, p, session_id)
+    };
+    match strip {
+        Some(strip) => col().w_full().grow(1.0).min_h(0.0).child(strip).child(out),
+        None => out,
+    }
 }

@@ -4,9 +4,9 @@
 use crate::{Half, string_enum};
 
 /// The contract version this crate describes.
-pub const CONTRACT: &str = "1.22";
+pub const CONTRACT: &str = "1.23";
 pub const CONTRACT_MAJOR: u16 = 1;
-pub const CONTRACT_MINOR: u16 = 22;
+pub const CONTRACT_MINOR: u16 = 23;
 
 string_enum! {
     /// A contribution kind, by its contract name.
@@ -303,7 +303,7 @@ impl ServiceName {
             Self::App => &["Version", "Channel", "Platform", "Commit", "BetaNotes", "Locale", "Arg", "LogsDir", "DownloadsDir", "ReducedMotion", "Announce", "LocaleChanged", "ReducedMotionChanged", "CliCommand", "HostWindowCount", "PluginOptions", "PluginDataDir", "TempDir", "ReadDataFileAsync", "ReadDataBytesAsync", "WriteDataFileAsync", "ListDataDirAsync", "DeleteDataFileAsync", "SetBadge", "BeforeQuit", "HostWindowClosed", "Route", "RouteChanged", "VisibilityChanged"],
             Self::System => &["CopyText", "ClipboardImageAsync", "ClipboardTextAsync", "OpenExternal", "Reveal", "Now", "UtcOffset", "FreePort", "RandomId", "OpenPath"],
             Self::Notifications => &["Notify"],
-            Self::Workspace => &["ReadFileAsync", "SaveDownloadAsync", "OpenDocument", "OpenTree", "OpenInApps", "OpenIn", "Relative", "OpenFile", "WriteFileAsync", "ListDirAsync", "StatAsync", "SearchFilesAsync", "PickFileAsync", "PickDirectoryAsync", "WatchPath", "CreateDirAsync", "DeleteFileAsync", "RenameFileAsync", "ReadBytesAsync", "SaveFileAsAsync", "FileChanged", "Removed"],
+            Self::Workspace => &["ReadFileAsync", "SaveDownloadAsync", "OpenDocument", "OpenTree", "OpenInApps", "OpenIn", "Relative", "OpenFile", "UploadFiles", "Uploading", "WriteFileAsync", "ListDirAsync", "StatAsync", "SearchFilesAsync", "PickFileAsync", "PickDirectoryAsync", "WatchPath", "CreateDirAsync", "DeleteFileAsync", "RenameFileAsync", "ReadBytesAsync", "SaveFileAsAsync", "FileChanged", "Removed"],
             Self::Diff => &["Open", "Mode", "SetMode", "Summary", "Files", "FromFiles", "FromPatch", "Changed"],
             Self::Terminal => &["Create", "Attach", "List", "Available", "New", "Toggle", "Select", "OpenAsync"],
             Self::Browser => &["OpenAsync", "Tabs", "Get", "List", "Active", "Selected", "Focused", "Available", "Engine", "NormalizeUrl", "Prepare", "Changed", "Picked"],

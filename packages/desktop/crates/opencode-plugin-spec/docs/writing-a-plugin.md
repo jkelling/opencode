@@ -30,7 +30,7 @@ plugins/session-stats/
 id = "session-stats"
 name = "Session stats"
 version = "1.0.0"
-contract = "1.22"
+contract = "1.23"
 description = "A session's tokens, spend and last 20 tool calls"
 
 [[stores]]
@@ -367,7 +367,7 @@ function load(query) {
 
 ## 13. Porting from Electron (`@opencode/plugin/gui`) to Rune
 
-| Legacy Electron (`@opencode/plugin/gui`) | OpenCode Desktop (Rune, Contract 1.22) |
+| Legacy Electron (`@opencode/plugin/gui`) | OpenCode Desktop (Rune, Contract 1.23) |
 | --- | --- |
 | `Plugin.define(...)` | `plugin.defineWindow((ctx) => ...)` in `init.js`/`init.ts` and `plugin.defineApp((ctx) => ...)` in `app.js` |
 | `Registry.define`, `ctx.add`, `ctx.list` | `Contracts.Register(id, item)`, `Contracts.List(id)`, `Contracts.RegistryChanged(id)` |

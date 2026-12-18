@@ -9,7 +9,7 @@ use std::rc::{Rc, Weak};
 use opencode_ui::keymap::Bind;
 use opencode_ui::panel_chrome as chrome;
 use opencode_ui::popup::{Item, Menu};
-use rune::{El, GrowthSpec, KeyEvent, PointerPress, TextEdit, Tx, col, el, text};
+use rune::{El, GrowthSpec, KeyEvent, PointerPress, TextEdit, Tx, col, el, icon, row, text};
 use rune_kit::diff::FileStatus;
 use rune_theme_opencode::icons as ic;
 use rune_theme_opencode::tree_icons;
@@ -77,26 +77,35 @@ fn on_tree_row_press(host: &mut dyn FilesHost, id: &str, is_dir: bool, tx: &mut 
 
 /// Desktop's `OpenInAppMenuItemsV2`: "Open in" over each app with its mark (the current one
 /// checked, from the toolbar), then Copy path.
-pub(crate) fn open_in_menu(host: &dyn FilesHost, with_current: bool) -> Menu {
+pub(crate) fn open_in_menu(host: &dyn FilesHost, with_current: bool, upload_here: bool) -> Menu {
     let apps = host
         .open_in_menu_options(with_current)
         .into_iter()
         .map(|opt| Item::new(opt.item_id, opt.label).app_icon(opt.icon).checked(opt.checked));
     // menu-v2 content is at least 160 pt wide (`menu.css`).
-    Menu::new(opencode_i18n::t!("plugin.file.open.in"))
-        .min_width(160.0)
-        .group(opencode_i18n::t!("plugin.file.open.in"))
-        .items(apps)
-        .separator()
-        .item(Item::new("copy", opencode_i18n::t!("plugin.file.open.copyPath")).weak_icon(&ic::COPY))
+    let title = if upload_here {
+        opencode_i18n::t!("plugin.file.view.actions")
+    } else {
+        opencode_i18n::t!("plugin.file.open.in")
+    };
+    let mut menu = Menu::new(title).min_width(160.0);
+    if upload_here {
+        menu = menu
+            .item(Item::new("upload-here", opencode_i18n::t!("rune.files.upload.uploadHere")).weak_icon(&ic::CLOUD_UPLOAD))
+            .separator();
+    }
+    if host.can_open_in() {
+        menu = menu.group(opencode_i18n::t!("plugin.file.open.in")).items(apps).separator();
+    }
+    menu.item(Item::new("copy", opencode_i18n::t!("plugin.file.open.copyPath")).weak_icon(&ic::COPY))
 }
 
-fn open_tree_context_menu(host: &mut dyn FilesHost, rel: &str, press: PointerPress, tx: &mut Tx) {
-    if !host.can_open_in() {
+fn open_tree_context_menu(host: &mut dyn FilesHost, rel: &str, is_dir: bool, sid: &str, press: PointerPress, tx: &mut Tx) {
+    if !host.can_open_in() && !is_dir {
         return;
     }
-    let menu = open_in_menu(host, false);
-    let rel = rel.to_owned();
+    let menu = open_in_menu(host, false, is_dir);
+    let (rel, sid) = (rel.to_owned(), sid.to_owned());
     tx.instant();
     host.open_context_menu(
         menu,
@@ -104,18 +113,20 @@ fn open_tree_context_menu(host: &mut dyn FilesHost, rel: &str, press: PointerPre
         tx,
         Box::new(move |h: &mut dyn FilesHost, picked: Option<&str>, tx: &mut Tx| {
             tx.instant();
-            if let Some(id) = picked {
-                h.open_in_pick(&rel, id, true, tx);
+            match picked {
+                Some("upload-here") => h.open_upload_picker(&sid, Some(&rel), tx),
+                Some(id) => h.open_in_pick(&rel, id, true, tx),
+                None => {}
             }
         }),
     );
 }
 
-fn attach_open_in_context<H: FilesHost + 'static>(row: El, rel: Rc<str>) -> El {
+fn attach_open_in_context<H: FilesHost + 'static>(row: El, rel: Rc<str>, is_dir: bool, sid: Rc<str>) -> El {
     let dragged = Rc::clone(&rel);
     row.drag_out(move |s: &H| s.open_in_drag_item(&dragged))
         .on_secondary_press(move |s: &mut H, press: PointerPress, tx: &mut Tx| {
-            open_tree_context_menu(s, &rel, press, tx);
+            open_tree_context_menu(s, &rel, is_dir, &sid, press, tx);
         })
 }
 
@@ -154,7 +165,7 @@ pub fn files_sidebar<H: FilesHost + 'static>(
     let list_area = if !ws.tree_load.is_ready() {
         tree_status_view::<H>(p, session_id, ws.tree_load)
     } else if s.files().filter.text.trim().is_empty() {
-        workspace_tree_view::<H>(p, session_id, ws, active_path, None)
+        workspace_tree_view::<H>(s, p, session_id, ws, active_path, None)
     } else {
         filtered_files_view(s, p, session_id, active_path, &s.files().filter.text, None)
     };
@@ -207,22 +218,26 @@ pub fn tree_status_view<H: FilesHost + 'static>(p: &Pal, session_id: &str, load:
 /// it in a preview tab, a double press keeps it. `kinds` are the change letters (`add`, `del`,
 /// `mix`) to end rows with; without them, the session's review says.
 pub fn workspace_tree_view<H: FilesHost + 'static>(
+    s: &H,
     p: &Pal,
     session_id: &str,
     ws: &SessionFiles,
     active_path: Option<&str>,
     kinds: Option<Rc<HashMap<String, String>>>,
 ) -> El {
-    workspace_tree_view_with_pick::<H>(p, session_id, ws, active_path, kinds, None)
+    workspace_tree_view_with_pick::<H>(s, p, session_id, ws, active_path, kinds, true, None)
 }
 
 /// Like [`workspace_tree_view`], replacing file-row press handlers with `pick` when provided.
+#[allow(clippy::too_many_arguments)]
 pub fn workspace_tree_view_with_pick<H: FilesHost + 'static>(
+    s: &H,
     p: &Pal,
     session_id: &str,
     ws: &SessionFiles,
     active_path: Option<&str>,
     kinds: Option<Rc<HashMap<String, String>>>,
+    narrow_strip: bool,
     pick: Option<Rc<dyn Fn(El, String) -> El>>,
 ) -> El {
     // Reuse cached non-placeholder visible row indices & version across redraws.
@@ -234,6 +249,8 @@ pub fn workspace_tree_view_with_pick<H: FilesHost + 'static>(
     let idx_keys = Rc::clone(&visible_indices);
     let sid_keys = session_id.to_owned();
     let sid_rows = session_id.to_owned();
+    let sid_upload = session_id.to_owned();
+    let sid_ctx: Rc<str> = Rc::from(session_id);
     let act_owned = active_path.map(str::to_owned);
     let pal = *p;
 
@@ -306,14 +323,49 @@ pub fn workspace_tree_view_with_pick<H: FilesHost + 'static>(
                     }
                 }
                 let r = r.children(status.map(|st| chrome::change_letter(&pal, st).ml(6.0)));
-                attach_open_in_context::<H>(r, id)
+                let r = if is_dir {
+                    let (folder, sid_up) = (id.to_string(), sid_upload.clone());
+                    let busy = s.files().uploads.busy_for(&sid_rows);
+                    let btn = row()
+                        .key("files-row-upload")
+                        .role("button")
+                        .label_static(opencode_i18n::t!("rune.files.upload.uploadHere"))
+                        .size(44.0, 44.0)
+                        .my(-8.0)
+                        .center()
+                        .radius(4.0)
+                        .hit()
+                        .child(icon(&ic::CLOUD_UPLOAD, 14.0).color(pal.icon_muted));
+                    let btn = if busy {
+                        btn.disabled(true).busy(true).layer_opacity(0.5)
+                    } else {
+                        btn.hover(pal.hover).on_press(move |s: &mut H, tx: &mut Tx| {
+                            crate::upload::pick_upload(s, &sid_up, Some(&folder), tx);
+                        })
+                    };
+                    r.child(btn)
+                } else {
+                    r
+                };
+                attach_open_in_context::<H>(r, id, is_dir, Rc::clone(&sid_ctx))
             },
         )
         .virtual_rows_version(version);
     let list = attach_tree_width::<H>("files-tree", session_id, version, list);
     // Desktop's Pierre tree scrolls itself on both axes, with its own bar (`--trees-fg` muted
     // on `bg-base`, `gui-plugins/src/file/pierre-tree.tsx:36-50`).
-    tree_scroll::<H>(p, "files-tree", session_id, list)
+    let tree = tree_scroll::<H>(p, "files-tree", session_id, list);
+    let strip = if narrow_strip {
+        crate::upload::view_strip_narrow::<H>(s, p, session_id)
+    } else {
+        crate::upload::view_strip::<H>(s, p, session_id)
+    };
+    col()
+        .w_full()
+        .grow(1.0)
+        .min_h(0.0)
+        .children(strip)
+        .child(tree)
 }
 
 type SiblingPosCache = (Weak<[usize]>, u64, Rc<Vec<(usize, usize)>>);

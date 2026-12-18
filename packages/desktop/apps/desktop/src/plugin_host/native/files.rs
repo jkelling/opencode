@@ -490,6 +490,7 @@ fn hash_tree_header(w: &crate::files::SessionFiles, h: &mut impl Hasher) {
         w.known_files.len(),
         w.known_dirs.len(),
         w.expanded_dirs.len(),
+        w.upload_rev,
         &w.search,
         &w.highlighted_filter_path,
     )
@@ -662,6 +663,7 @@ pub(crate) fn doc_version_impl(app: &App, session: &str, path: &str) -> u64 {
     let files = app.kernel.slots.get(&crate::files::FILES);
     files.read_width.hash(&mut h);
     if let Some(w) = matching_session(app, files, session) {
+        w.upload_rev.hash(&mut h);
         if let Some(d) = w.docs.get(path) {
             hash_doc_state(w, path, d, &mut h);
             crate::files::markdown::doc_math_version(w, session, path, d).hash(&mut h);

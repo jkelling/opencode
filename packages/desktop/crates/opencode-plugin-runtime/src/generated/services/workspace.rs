@@ -34,6 +34,10 @@ pub const KEY_OPEN_IN_APPS: Key = Key::new("OpenInApps");
 pub const KEY_OPEN_IN: Key = Key::new("OpenIn");
 pub const KEY_RELATIVE: Key = Key::new("Relative");
 pub const KEY_OPEN_FILE: Key = Key::new("OpenFile");
+pub const KEY_UPLOAD_FILES: Key = Key::new("UploadFiles");
+pub const HALVES_UPLOAD_FILES: &[spec::Half] = &[spec::Half::Window];
+pub const KEY_UPLOADING: Key = Key::new("Uploading");
+pub const HALVES_UPLOADING: &[spec::Half] = &[spec::Half::Window];
 pub const KEY_WRITE_FILE_ASYNC: Key = Key::new("WriteFileAsync");
 pub const KEY_LIST_DIR_ASYNC: Key = Key::new("ListDirAsync");
 pub const KEY_STAT_ASYNC: Key = Key::new("StatAsync");
@@ -66,6 +70,10 @@ pub trait Service: 'static {
     fn relative(&self, ctx: &mut HostCtx<'_>, path: String, directory: String) -> JsResult<Option<String>>;
     /// Opens workspace file `path` in a tab of the session's side region, leaving the keyboard where it was.
     fn open_file(&self, ctx: &mut HostCtx<'_>, session_id: String, path: String, options: Option<spec::OpenFileOptions>) -> JsResult<()>;
+    /// Opens the file picker to upload files into the session's workspace, optionally targeting a workspace-relative folder.
+    fn upload_files(&self, ctx: &mut HostCtx<'_>, session_id: String, folder: Option<String>) -> JsResult<()>;
+    /// True while the workspace upload picker or queue is busy for the session.
+    fn uploading(&self, ctx: &mut HostCtx<'_>, session_id: String) -> JsResult<bool>;
     /// Atomically writes text or binary content to a path confined within the active workspace.
     fn write_file_async(&self, ctx: &mut HostCtx<'_>, path: String, content: Vec<u8>, opts: Option<spec::WriteFileOptions>, done: TypedCompleter<spec::WriteFileResult>) -> JsResult<()>;
     /// Lists entries in a directory confined within the active workspace (defaults to the workspace root).
@@ -140,66 +148,79 @@ pub fn register<S: Service>(ctx: &mut HostCtx<'_>, obj: Val, half: spec::Half, s
         Ok(svc_7.open_file(ctx, p0, p1, p2)?.encode_val(ctx))
     });
     let svc_8 = Rc::clone(&svc);
+    method(ctx, obj, KEY_UPLOAD_FILES.as_str(), move |ctx, args| {
+        check_method_half(SERVICE, KEY_UPLOAD_FILES.as_str(), HALVES, HALVES_UPLOAD_FILES, half)?;
+        let p0 = arg_str(ctx, args, 0)?;
+        let p1 = arg_opt_str(ctx, args, 1)?;
+        Ok(svc_8.upload_files(ctx, p0, p1)?.encode_val(ctx))
+    });
+    let svc_9 = Rc::clone(&svc);
+    method(ctx, obj, KEY_UPLOADING.as_str(), move |ctx, args| {
+        check_method_half(SERVICE, KEY_UPLOADING.as_str(), HALVES, HALVES_UPLOADING, half)?;
+        let p0 = arg_str(ctx, args, 0)?;
+        Ok(svc_9.uploading(ctx, p0)?.encode_val(ctx))
+    });
+    let svc_10 = Rc::clone(&svc);
     async_method(ctx, obj, KEY_WRITE_FILE_ASYNC.as_str(), move |ctx, args, done| {
         let p0 = arg_str(ctx, args, 0)?;
         let p1 = arg_bytes(ctx, args, 1)?;
         let p2 = arg_opt_record::<spec::WriteFileOptions>(ctx, args, 2, "WriteFileOptions")?;
-        svc_8.write_file_async(ctx, p0, p1, p2, TypedCompleter::new(done))
-    })?;
-    let svc_9 = Rc::clone(&svc);
-    async_method(ctx, obj, KEY_LIST_DIR_ASYNC.as_str(), move |ctx, args, done| {
-        let p0 = arg_opt_str(ctx, args, 0)?;
-        svc_9.list_dir_async(ctx, p0, TypedCompleter::new(done))
-    })?;
-    let svc_10 = Rc::clone(&svc);
-    async_method(ctx, obj, KEY_STAT_ASYNC.as_str(), move |ctx, args, done| {
-        let p0 = arg_str(ctx, args, 0)?;
-        svc_10.stat_async(ctx, p0, TypedCompleter::new(done))
+        svc_10.write_file_async(ctx, p0, p1, p2, TypedCompleter::new(done))
     })?;
     let svc_11 = Rc::clone(&svc);
+    async_method(ctx, obj, KEY_LIST_DIR_ASYNC.as_str(), move |ctx, args, done| {
+        let p0 = arg_opt_str(ctx, args, 0)?;
+        svc_11.list_dir_async(ctx, p0, TypedCompleter::new(done))
+    })?;
+    let svc_12 = Rc::clone(&svc);
+    async_method(ctx, obj, KEY_STAT_ASYNC.as_str(), move |ctx, args, done| {
+        let p0 = arg_str(ctx, args, 0)?;
+        svc_12.stat_async(ctx, p0, TypedCompleter::new(done))
+    })?;
+    let svc_13 = Rc::clone(&svc);
     async_method(ctx, obj, KEY_SEARCH_FILES_ASYNC.as_str(), move |ctx, args, done| {
         let p0 = arg_str(ctx, args, 0)?;
         let p1 = arg_opt_record::<spec::SearchFilesOptions>(ctx, args, 1, "SearchFilesOptions")?;
-        svc_11.search_files_async(ctx, p0, p1, TypedCompleter::new(done))
-    })?;
-    let svc_12 = Rc::clone(&svc);
-    async_method(ctx, obj, KEY_PICK_FILE_ASYNC.as_str(), move |ctx, args, done| {
-        let p0 = arg_opt_record::<spec::PickFileOptions>(ctx, args, 0, "PickFileOptions")?;
-        svc_12.pick_file_async(ctx, p0, TypedCompleter::new(done))
-    })?;
-    let svc_13 = Rc::clone(&svc);
-    async_method(ctx, obj, KEY_PICK_DIRECTORY_ASYNC.as_str(), move |ctx, args, done| {
-        let p0 = arg_opt_record::<spec::PickDirectoryOptions>(ctx, args, 0, "PickDirectoryOptions")?;
-        svc_13.pick_directory_async(ctx, p0, TypedCompleter::new(done))
+        svc_13.search_files_async(ctx, p0, p1, TypedCompleter::new(done))
     })?;
     let svc_14 = Rc::clone(&svc);
+    async_method(ctx, obj, KEY_PICK_FILE_ASYNC.as_str(), move |ctx, args, done| {
+        let p0 = arg_opt_record::<spec::PickFileOptions>(ctx, args, 0, "PickFileOptions")?;
+        svc_14.pick_file_async(ctx, p0, TypedCompleter::new(done))
+    })?;
+    let svc_15 = Rc::clone(&svc);
+    async_method(ctx, obj, KEY_PICK_DIRECTORY_ASYNC.as_str(), move |ctx, args, done| {
+        let p0 = arg_opt_record::<spec::PickDirectoryOptions>(ctx, args, 0, "PickDirectoryOptions")?;
+        svc_15.pick_directory_async(ctx, p0, TypedCompleter::new(done))
+    })?;
+    let svc_16 = Rc::clone(&svc);
     method(ctx, obj, KEY_WATCH_PATH.as_str(), move |ctx, args| {
         let p0 = arg_str(ctx, args, 0)?;
-        Ok(svc_14.watch_path(ctx, p0)?.encode_val(ctx))
+        Ok(svc_16.watch_path(ctx, p0)?.encode_val(ctx))
     });
-    let svc_15 = Rc::clone(&svc);
+    let svc_17 = Rc::clone(&svc);
     async_method(ctx, obj, KEY_CREATE_DIR_ASYNC.as_str(), move |ctx, args, done| {
         let p0 = arg_str(ctx, args, 0)?;
         let p1 = arg_opt_val(args, 1).map(|v| records::create_dir_options::decode_fields(ctx, v)).transpose()?;
-        svc_15.create_dir_async(ctx, p0, p1, TypedCompleter::new(done))
+        svc_17.create_dir_async(ctx, p0, p1, TypedCompleter::new(done))
     })?;
-    let svc_16 = Rc::clone(&svc);
+    let svc_18 = Rc::clone(&svc);
     async_method(ctx, obj, KEY_DELETE_FILE_ASYNC.as_str(), move |ctx, args, done| {
         let p0 = arg_str(ctx, args, 0)?;
         let p1 = arg_opt_val(args, 1).map(|v| records::delete_file_options::decode_fields(ctx, v)).transpose()?;
-        svc_16.delete_file_async(ctx, p0, p1, TypedCompleter::new(done))
+        svc_18.delete_file_async(ctx, p0, p1, TypedCompleter::new(done))
     })?;
-    let svc_17 = Rc::clone(&svc);
+    let svc_19 = Rc::clone(&svc);
     async_method(ctx, obj, KEY_RENAME_FILE_ASYNC.as_str(), move |ctx, args, done| {
         let p0 = arg_str(ctx, args, 0)?;
         let p1 = arg_str(ctx, args, 1)?;
         let p2 = arg_opt_val(args, 2).map(|v| records::rename_file_options::decode_fields(ctx, v)).transpose()?;
-        svc_17.rename_file_async(ctx, p0, p1, p2, TypedCompleter::new(done))
+        svc_19.rename_file_async(ctx, p0, p1, p2, TypedCompleter::new(done))
     })?;
-    let svc_18 = Rc::clone(&svc);
+    let svc_20 = Rc::clone(&svc);
     async_method(ctx, obj, KEY_READ_BYTES_ASYNC.as_str(), move |ctx, args, done| {
         let p0 = arg_str(ctx, args, 0)?;
-        svc_18.read_bytes_async(ctx, p0, TypedCompleter::new(done))
+        svc_20.read_bytes_async(ctx, p0, TypedCompleter::new(done))
     })?;
     async_method(ctx, obj, KEY_SAVE_FILE_AS_ASYNC.as_str(), move |ctx, args, done| {
         check_method_half(SERVICE, KEY_SAVE_FILE_AS_ASYNC.as_str(), HALVES, HALVES_SAVE_FILE_AS_ASYNC, half)?;

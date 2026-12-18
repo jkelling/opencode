@@ -11,6 +11,7 @@ use std::path::Path;
 #[cfg(not(target_arch = "wasm32"))]
 use super::workspace::rename_with_retry;
 use super::workspace::resolve_local_workspace_root;
+use super::JsResult;
 use opencode_plugin_runtime::bindings::{Bytes, TypedCompleter};
 use opencode_plugin_spec as spec;
 
@@ -22,6 +23,23 @@ use crate::plugin_host::plugin::Half;
 
 #[cfg(not(target_arch = "wasm32"))]
 const MAX_READ_BYTES: u64 = 32 << 20;
+
+pub(super) fn uploading_spec(session_id: &str) -> bool {
+    cx::with_app(|app| {
+        cx::read(cx::Dep::FilesTree(session_id.to_owned()));
+        app.kernel.slots.get(&crate::files::FILES).uploads.busy_for(session_id)
+    })
+    .unwrap_or(false)
+}
+
+pub(super) fn upload_files_spec(half: &Half, session_id: String, folder: Option<String>) -> JsResult<()> {
+    half.require(spec::Capability::WorkspaceWrite, "Workspace.UploadFiles")?;
+    // Queue the picker as a host request carried out right after this plugin entry returns with
+    // `&mut App`/`&mut Tx`, instead of `app.later` (next poll), so the file dialog still opens in
+    // the same user-activation turn on the web/Safari.
+    cx::ask(&half.id, cx::Request::UploadFiles { session_id, folder });
+    Ok(())
+}
 
 fn fs_result(res: Result<(), String>) -> spec::WriteFileResult {
     match res {

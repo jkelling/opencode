@@ -28,6 +28,7 @@
   "view.fontSample": "Sphinx of black quartz, judge my vow.",
   "view.properties": "Properties",
   "view.properties.showAll": "Show all {{count}} properties",
+  "upload": "Upload files",
   "open.in": "Open in",
   "open.ariaLabel": "Open in {{app}}",
   "open.menu": "Open options",

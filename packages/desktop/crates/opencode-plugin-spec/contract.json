@@ -1,6 +1,6 @@
 {
   "$comment": "The OpenCode plugin contract: the single source of truth for TypeScript plugin declarations (plugins/opencode.d.ts), plugin.toml schema, API docs and the host's Rust decoders. Edit this file, then run `cargo run -p opencode-plugin-spec -- --write`. Type strings use the canonical contract DSL; `integer` is a whole number (JS `number`), `buffer` maps to `Uint8Array`, and `*Async` methods return `Promise<T>`.",
-  "contract": "1.22",
+  "contract": "1.23",
   "versioning": {
     "format": "MAJOR.MINOR",
     "rules": [
@@ -585,7 +585,7 @@
     { "name": "Capability", "rust": true, "doc": "A privileged host capability a plugin requests in `plugin.toml` (`capabilities = [...]`). Third-party and package plugins are default-deny and must declare every privileged capability they use.", "values": [
       { "value": "process", "since": "1.20", "doc": "Spawn local processes and listen for askpass prompts (`Process`, `Askpass`)." },
       { "value": "network", "since": "1.20", "doc": "Make outbound HTTP and WebSocket connections (`Http`, `WebSocket`)." },
-      { "value": "workspace-write", "since": "1.20", "doc": "Write, rename, delete, download, or open workspace files externally (`Workspace.WriteFileAsync`, `CreateDirAsync`, `DeleteFileAsync`, `RenameFileAsync`, `SaveDownloadAsync`, `SaveFileAsAsync`, `OpenIn`)." },
+      { "value": "workspace-write", "since": "1.20", "doc": "Write, upload, rename, delete, download, or open workspace files externally (`Workspace.WriteFileAsync`, `CreateDirAsync`, `DeleteFileAsync`, `RenameFileAsync`, `UploadFiles`, `SaveDownloadAsync`, `SaveFileAsAsync`, `OpenIn`)." },
       { "value": "terminal", "since": "1.20", "doc": "Create, attach to, and control workspace terminals (`Terminal`)." },
       { "value": "server-write", "since": "1.20", "doc": "Send mutating requests to OpenCode servers (`Server.RequestAsync` non-GET/HEAD, `Server.PairAsync`, `Server.RpcAsync`, `Composer.SendAttachment`, and session-mutating `Commands.Run` ids: `session.undo`, `session.redo`, `session.compact`, `prompt.stop`)." },
       { "value": "servers", "since": "1.20", "doc": "Register server sources and switch connected servers (`ctx.AddServerSource`, `Servers.Connect`)." },
@@ -3205,6 +3205,8 @@
       { "name": "OpenIn", "kind": "method", "sig": "(appId: string, path: string) -> ()", "capability": "workspace-write", "doc": "Opens a path in one of those apps." },
       { "name": "Relative", "kind": "method", "sig": "(path: string, directory: string) -> string?", "doc": "A path inside a workspace folder, relative to it with `/` between parts; `null | undefined` for a path outside it. A relative path stays as it is." },
       { "name": "OpenFile", "kind": "method", "sig": "(sessionId: string, path: string, options: OpenFileOptions?) -> ()", "doc": "Opens workspace file `path` in a tab of the session's side region, leaving the keyboard where it was." },
+      { "name": "UploadFiles", "kind": "method", "halves": ["window"], "capability": "workspace-write", "sig": "(sessionId: string, folder: string?) -> ()", "since": "1.23", "doc": "Opens the file picker to upload files into the session's workspace, optionally targeting a workspace-relative folder." },
+      { "name": "Uploading", "kind": "method", "halves": ["window"], "sig": "(sessionId: string) -> boolean", "since": "1.23", "doc": "True while the workspace upload picker or queue is busy for the session." },
       { "name": "WriteFileAsync", "kind": "method", "sig": "(path: string, content: string | buffer, opts: WriteFileOptions?) -> WriteFileResult", "yields": true, "capability": "workspace-write", "since": "1.14", "doc": "Atomically writes text or binary content to a path confined within the active workspace." },
       { "name": "ListDirAsync", "kind": "method", "sig": "(path: string?) -> { DirEntry }", "yields": true, "since": "1.14", "doc": "Lists entries in a directory confined within the active workspace (defaults to the workspace root)." },
       { "name": "StatAsync", "kind": "method", "sig": "(path: string) -> StatResult", "yields": true, "since": "1.14", "doc": "Returns file metadata for a path confined within the active workspace." },

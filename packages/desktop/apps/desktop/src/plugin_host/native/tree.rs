@@ -424,20 +424,21 @@ fn workspace(app: &App, p: &Pal, sid: &str, narrow: bool, width: f32, kinds: Rc<
                 expanded_xor,
                 kinds.len(),
                 kinds_xor,
+                ws.upload_rev,
             )
         };
         let width_bits = crate::files::view::tree_width_bits("files-tree", sid);
         return rune::memo(
             "files-workspace-tree",
             (p.theme, p.generation, p.dark, opencode_i18n::locale().id(), session_view::scroller::device_scale().to_bits(), sid, selected.as_deref(), tree_hash, width_bits, pick.is_some()),
-            || crate::files::view::workspace_tree_view_with_pick::<App>(p, sid, ws, selected.as_deref(), Some(kinds), pick),
+            || crate::files::view::workspace_tree_view_with_pick::<App>(app, p, sid, ws, selected.as_deref(), Some(kinds), false, pick),
         );
     }
     if ws.search.asked() != Some(filter) {
         let (id, q) = (sid.to_owned(), filter.to_owned());
         app.later(Box::new(move |s: &mut App, _: &mut Tx| s.request_file_search(&id, &q)));
     }
-    crate::files::view::filtered_files_view_with_pick(app, p, sid, selected.as_deref(), filter, Some(kinds), pick)
+    crate::files::view::filtered_files_view_with_pick(app, p, sid, selected.as_deref(), filter, Some(kinds), false, pick)
 }
 
 /// The change letter of `kind` (`add`, `del`, `mix`) at a row's end.

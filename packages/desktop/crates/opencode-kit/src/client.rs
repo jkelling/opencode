@@ -57,7 +57,8 @@ mod wire;
 mod worker;
 
 pub use automations::{AutomationEndpoint, is_automation_endpoint_unsupported};
-pub use downloads::{export_filename, save_download, set_download_dir};
+#[cfg(target_arch = "wasm32")] pub use downloads::{DownloadFile, start_download_url};
+pub use downloads::{DownloadError, DownloadOutcome, MAX_DOWNLOAD_BYTES, export_filename, is_reserved_windows_device_name, safe_download_mime, save_download, save_download_bytes, set_download_dir, validate_path_component};
 pub use hub::{CoalesceOutcome, EventHub, EventReceiver, EventTryIter, HUB_AT, connect_workers, heard_at, heard_at_us, try_coalesce_delta, try_coalesce_stream_event};
 pub use ids::{message_id, session_id};
 pub use jobs::{JobEndpoint, is_job_endpoint_unsupported};

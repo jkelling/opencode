@@ -9,10 +9,11 @@ use std::rc::Rc;
 use opencode_code_view::find_bar::{FindBar, find_bar};
 use opencode_code_view::notes::LineNotes;
 use opencode_code_view::{CodeDocState, CodeViewer};
+use opencode_ui::focus::FocusExt;
 use opencode_ui::keymap::Bind;
 use opencode_ui::palette::Pal;
 use opencode_ui::popup::PopupHost;
-use rune::{El, Icon, TextEdit, Tx};
+use rune::{Anim, Color, El, Icon, TextEdit, Tx, col, el, icon};
 use rune_theme_opencode::icons as ic;
 
 use crate::markdown::{self, READ_ICON};
@@ -120,7 +121,7 @@ pub fn files_main<H: FilesHost + PopupHost + 'static>(
         move |s: &mut H, tx: &mut Tx| f(s, &sid, &path, tx)
     };
     let path_copy = path.to_owned();
-    let mut actions = Vec::with_capacity(6);
+    let mut actions = Vec::with_capacity(8);
     if s.opens_as_page(path) {
         let (sid, at_path) = (session_id.to_owned(), path.to_owned());
         let label = opencode_i18n::t!("plugin.file.view.openInBrowser");
@@ -198,6 +199,38 @@ pub fn files_main<H: FilesHost + PopupHost + 'static>(
             at(toggle_file_wrap),
         ));
     }
+    if crate::download::can_download(path) {
+        let lbl = opencode_i18n::t!("plugin.file.view.download");
+        let busy = s.files().downloads.busy(
+            session_id,
+            s.live_server().map(|l| l.base.as_str()).unwrap_or(""),
+            path,
+        );
+        let (sid, at, dl_name) = (session_id.to_owned(), path.to_owned(), opencode_kit::path::basename(path).to_owned());
+        let mut btn = el()
+            .key("files-download-btn")
+            .size(44.0, 44.0)
+            .center()
+            .radius(6.0)
+            .role("button")
+            .label_static(lbl)
+            .help(lbl)
+            .child(icon(&ic::DOWNLOAD, 16.0).color(if busy { p.icon_muted } else { p.icon }));
+        if busy {
+            btn = btn.disabled(true).busy(true).layer_opacity(0.5).hit();
+        } else {
+            btn = btn
+                .focus_default(p)
+                .fill(Color::TRANSPARENT)
+                .hover(p.hover)
+                .press(p.pressed)
+                .hover_motion(Anim::INSTANT, Anim::INSTANT)
+                .on_press(move |s: &mut H, tx: &mut Tx| {
+                    crate::download::start_download(s, &sid, &at, &dl_name, tx);
+                });
+        }
+        actions.push(btn);
+    }
     let copy_lbl = opencode_i18n::t!("plugin.file.open.copyPath");
     actions.push(tool::<H>(
         p,
@@ -242,7 +275,27 @@ pub fn code_area<H: FilesHost + PopupHost + 'static>(
     artifact: bool,
     notes: Option<Rc<dyn LineNotes<H>>>,
 ) -> El {
-    code_area_on(s, p, session_id, ws, path, artifact, notes, Route::Panel)
+    let body = code_area_on(s, p, session_id, ws, path, artifact, notes, Route::Panel);
+    let mut strips = Vec::new();
+    if !s.side_open()
+        && let Some(strip) = crate::upload::view_strip::<H>(s, p, session_id)
+    {
+        strips.push(strip);
+    }
+    if let Some(strip) = crate::download::view_strip::<H>(s, p, session_id) {
+        strips.push(strip);
+    }
+    if strips.is_empty() {
+        body
+    } else {
+        col()
+            .key("files-code-area-wrap")
+            .w_full()
+            .grow(1.0)
+            .min_h(0.0)
+            .children(strips)
+            .child(body)
+    }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -271,7 +324,7 @@ fn code_area_on<H: FilesHost + PopupHost + 'static>(
         route,
         &CodeAreaHooks {
             menu_open: &|| s.popup().open_at("files-artifact-menu"),
-            artifact_toolbar: &|root, rendered, previewable, source, open, meta| {
+            artifact_toolbar: &|root, rendered, previewable, source, open, busy, meta| {
                 artifact_toolbar::<H>(
                     p,
                     session_id,
@@ -281,6 +334,7 @@ fn code_area_on<H: FilesHost + PopupHost + 'static>(
                     previewable,
                     source,
                     open,
+                    busy,
                     meta,
                     widenable(ws, path, rendered).then_some(s.files().read_width),
                 )

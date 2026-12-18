@@ -51,6 +51,8 @@ pub fn poll_files(host: &mut dyn FilesHost, tx: &mut Tx) -> bool {
     if host.files().any_paths_building() {
         changed |= host.files_mut().poll_paths();
     }
+    changed |= crate::upload::poll_uploads(host, tx);
+    changed |= crate::download::poll_downloads(host, tx);
     while let Ok(batch) = host.files().dir_results.1.try_recv() {
         let batches = &host.files().pending_dir_batches;
         batches.set(batches.get().saturating_sub(1));

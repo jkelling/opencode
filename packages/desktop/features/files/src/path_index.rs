@@ -257,6 +257,8 @@ impl FilesPane {
     pub(crate) fn clear_session_binding(&mut self, sid: &str, clear_expanded: bool) -> bool {
         self.reads.forget_session(sid);
         self.forget_video_auth_session(sid);
+        self.uploads.forget_session(sid);
+        self.downloads.forget_session(sid);
         if let Some(prev) = self.find_fetches.remove(sid) {
             prev.cancel();
             crate::shrink_if_empty(&mut self.find_fetches);
@@ -318,6 +320,7 @@ impl FilesPane {
             ws.script_loaded.clear();
             ws.recent.clear();
             ws.docs_rev = ws.docs_rev.wrapping_add(1);
+            ws.upload_rev = ws.upload_rev.wrapping_add(1);
             ws.tree_load.step(TreeLoadEvent::Reset);
             ws.tree_refresh = TreeRefresh::Idle;
             ws.tree_load_gen = ws.tree_load_gen.wrapping_add(1).max(1);
@@ -336,6 +339,8 @@ impl FilesPane {
     fn prune_unbound_for_live(&mut self, sid: &str) {
         self.reads.forget_session(sid);
         self.forget_video_auth_session(sid);
+        self.uploads.forget_session(sid);
+        self.downloads.forget_session(sid);
         if let Some(prev) = self.find_fetches.remove(sid) {
             prev.cancel();
             crate::shrink_if_empty(&mut self.find_fetches);

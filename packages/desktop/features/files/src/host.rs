@@ -407,6 +407,12 @@ pub trait FilesHost: opencode_kernel::AppEnv + opencode_kernel::AppFeedback {
         false
     }
 
+    /// Opens the multi-file picker to upload into `folder` (workspace-relative; `None` derives the
+    /// current folder/active file parent) for session `sid`.
+    fn open_upload_picker(&mut self, sid: &str, folder: Option<&str>, tx: &mut Tx) {
+        let _ = (sid, folder, tx);
+    }
+
     /// Opens a popup/context menu at `anchor` and invokes `on_pick` when it closes.
     fn open_context_menu(
         &mut self,

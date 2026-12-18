@@ -201,11 +201,26 @@ function sidebar(env, view, props, tree, path, side) {
     const locale = env.I18n.Locale().id;
     const look = `${locale}:${String(view.dark)}`;
     const atEnd = side === "end";
-    const header = view.Memo("files-sidebar-header-slot", `${props.directory}:${path || ""}:${side}:${look}`, () => {
+    const uploading = env.Workspace.Uploading(props.sessionId);
+    const header = view.Memo("files-sidebar-header-slot", `${props.directory}:${props.sessionId}:${path || ""}:${side}:${look}:${uploading}`, () => {
         const items = [title(env, props.directory), ui.spacer()];
         if (path) {
             items.push(ui.openInButton({ key: "files-open-in", path }));
         }
+        items.push(ui.iconButton({
+            key: "files-upload",
+            icon: "cloud-upload",
+            variant: "ghost-muted",
+            size: "small",
+            disabled: uploading,
+            label: env.I18n.T("upload"),
+            help: env.I18n.T("upload"),
+            onPress: () => {
+                if (!uploading) {
+                    env.Workspace.UploadFiles(props.sessionId);
+                }
+            },
+        }));
         return ui.col({ w: "full" }, [
             ui.row(
                 {
@@ -285,8 +300,9 @@ panel.wide = function (env, view, props) {
     // toggle, which is at its end with the sidebar on the end edge (`8px 54px`).
     if (!opened) {
         const look = `${env.I18n.Locale().id}:${String(view.dark)}`;
+        const uploading = env.Workspace.Uploading(props.sessionId);
         main.push(
-            view.Memo("files-shut-toolbar-slot", `${props.directory}:${path || ""}:${bar.side}:${look}`, () =>
+            view.Memo("files-shut-toolbar-slot", `${props.directory}:${props.sessionId}:${path || ""}:${bar.side}:${look}:${uploading}`, () =>
                 ui.col({ w: "full" }, [
                     ui.row(
                         {
@@ -298,7 +314,25 @@ panel.wide = function (env, view, props) {
                             gap: 8,
                             align: "center",
                         },
-                        [title(env, props.directory), ui.spacer(), ui.openInButton({ key: "files-open-in", path })]
+                        [
+                            title(env, props.directory),
+                            ui.spacer(),
+                            ui.iconButton({
+                                key: "files-upload",
+                                icon: "cloud-upload",
+                                variant: "ghost-muted",
+                                size: "small",
+                                disabled: uploading,
+                                label: env.I18n.T("upload"),
+                                help: env.I18n.T("upload"),
+                                onPress: () => {
+                                    if (!uploading) {
+                                        env.Workspace.UploadFiles(props.sessionId);
+                                    }
+                                },
+                            }),
+                            ui.openInButton({ key: "files-open-in", path }),
+                        ]
                     ),
                     ui.col({ w: "full", h: 1, fill: "border-base" }, []),
                 ])

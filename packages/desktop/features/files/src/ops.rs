@@ -1,5 +1,5 @@
 //! Non-generic workspace file operations over `&dyn FilesHost` / `&mut dyn FilesHost`:
-//! directory listing, file loading, opening files in tabs, sidebar filtering, search, and job execution.
+//! directory listing, file loading, opening files in tabs, sidebar filtering, and search.
 
 use opencode_code_view::prepared::Prior;
 use opencode_kit::{async_task::spawn_async, client::Server, servers::fs};
@@ -8,35 +8,9 @@ use rune::time::Instant;
 
 use crate::data::{fetch_live_dir, file_tab_key, load_fixture_workspace};
 use crate::{
-    DirBatch, FilesHost, FilesJob, FilesReply, TreeLoadEvent, TreeRefreshEffect,
-    TreeRefreshEvent, code_paths, delimited, html, narrow, path_index, video, watch,
+    DirBatch, FilesHost, TreeLoadEvent, TreeRefreshEffect, TreeRefreshEvent, delimited, html, narrow,
+    path_index, video, watch,
 };
-
-/// Executes a [`FilesJob`] off the UI thread against the live [`Server`].
-pub async fn execute_job(server: &Server, job: FilesJob) -> FilesReply {
-    match job {
-        FilesJob::CheckCodePath { session_id, server_base, doc_path, code, directory, target } => {
-            let exists = code_paths::execute_check_code_path(server, &directory, &target).await;
-            FilesReply::CodePathChecked { session_id, server_base, directory, doc_path, code, exists }
-        }
-        FilesJob::ResolveCodeLink { session_id, server_base, directory, path, code, lines } => {
-            let target = code_paths::execute_resolve_code_link(server, &directory, &path).await;
-            FilesReply::CodeLinkResolved { session_id, server_base, directory, code, lines, target }
-        }
-    }
-}
-
-/// Applies a completed [`FilesReply`] back onto `host` on the UI thread.
-pub fn apply_reply(host: &mut dyn FilesHost, reply: FilesReply, tx: &mut Tx) {
-    match reply {
-        FilesReply::CodePathChecked { session_id, server_base, directory, doc_path, code, exists } => {
-            code_paths::apply_code_path_checked(host, &session_id, &server_base, &directory, &doc_path, code, exists, tx);
-        }
-        FilesReply::CodeLinkResolved { session_id, server_base, directory, code, lines, target } => {
-            code_paths::apply_code_link_resolved(host, &session_id, &server_base, &directory, &code, lines, target, tx);
-        }
-    }
-}
 
 /// Delivers the completed (or failed fallback) [`DirBatch`] on drop so a spawn error or worker
 /// unwind never leaves `TreeLoad::Loading` or `TreeRefresh::Running` wedged.

@@ -112,6 +112,9 @@ pub enum Request {
     Menu { anchor: crate::popup::PopupAnchor, menu: crate::popup::Menu, done: rune_psychoscript::Completer },
     /// Native file picker (`Workspace:PickFileAsync`).
     PickFile { options: rune::FileDialogOptions, multiple: bool, done: rune_psychoscript::Completer },
+    /// Workspace upload picker (`Workspace:UploadFiles`), carried out in-turn so browser/SAF
+    /// file pickers keep the triggering user activation gesture.
+    UploadFiles { session_id: String, folder: Option<String> },
     /// Native folder picker (`Workspace:PickDirectoryAsync`).
     PickDirectory { options: rune::FileDialogOptions, done: rune_psychoscript::Completer },
     /// Native Save-As file dialog (`Workspace:SaveFileAsAsync`).

@@ -35,6 +35,7 @@ pub(super) enum PendingWorkspaceAction {
     ClickReplyLink { origin: ActionOrigin, url: String, click: ReplyFileClick, button: PointerButton, mods: Mods },
     OpenLink { origin: ActionOrigin, sid: String, from: Option<String>, href: String, button: PointerButton, mods: Mods },
     OnOpenPicker { origin: ActionOrigin, sid: String, query: String, focused: bool },
+    UploadPick { origin: ActionOrigin, sid: String, folder: Option<String> },
     ShowReview { origin: ActionOrigin, sid: String },
     OpenReview { origin: ActionOrigin, sid: String },
     PrepareRoute { origin: ActionOrigin, sid: String },
@@ -78,6 +79,7 @@ impl PendingWorkspaceAction {
             | A::ClickReplyLink { origin, .. }
             | A::OpenLink { origin, .. }
             | A::OnOpenPicker { origin, .. }
+            | A::UploadPick { origin, .. }
             | A::ShowReview { origin, .. }
             | A::OpenReview { origin, .. }
             | A::PrepareRoute { origin, .. }
@@ -179,6 +181,7 @@ impl PendingWorkspaceAction {
                 | A::EnterReplyFullscreen { .. }
                 | A::OpenFilterMatchReview { .. }
                 | A::DiffRetry { .. }
+                | A::UploadPick { .. }
         )
     }
 }
@@ -223,6 +226,7 @@ pub(super) fn replay(s: &mut App, m: WorkspaceCodeModule, action: PendingWorkspa
             (m.open_link)(s, &sid, from.as_deref(), &href, tx);
         }
         A::OnOpenPicker { origin, sid, query, focused } if origin.matches_foreground(s) => (m.files_on_open_picker)(s, &sid, query, focused),
+        A::UploadPick { origin, sid, folder } if origin.matches_target_session(s, &sid) => (m.files_upload_pick)(s, &sid, folder.as_deref(), tx),
         A::ShowReview { origin, sid } if origin.matches_foreground(s) => (m.show_review)(s, &sid, tx),
         A::OpenReview { origin, sid } if origin.matches_foreground(s) => (m.open_review)(s, &sid),
         A::PrepareRoute { origin, sid } if origin.matches_target_session(s, &sid) => (m.prepare_route)(s, &sid),
@@ -302,6 +306,7 @@ defer_action!(tx true, submit_files_filter() => |m, s, tx| (m.submit_files_filte
 defer_action!(false, request_sidebar_file_search() => |m, s| (m.request_sidebar_file_search)(s); |origin| PA::RequestSidebarFileSearch { origin });
 defer_action!(sid false, request_file_search(sid: &str, query: &str) => |m, s| (m.request_file_search)(s, sid, query); |origin| PA::RequestFileSearch { origin, sid: sid.to_owned(), query: query.to_owned() });
 defer_action!(sid false, on_open_picker(sid: &str, query: String, focused: bool) => |m, s| (m.files_on_open_picker)(s, sid, query, focused); |origin| PA::OnOpenPicker { origin, sid: sid.to_owned(), query, focused });
+defer_action!(tx sid true, upload_pick(sid: &str, folder: Option<&str>) => |m, s, tx| (m.files_upload_pick)(s, sid, folder, tx); |origin| PA::UploadPick { origin, sid: sid.to_owned(), folder: folder.map(str::to_owned) });
 defer_action!(tx sid true, show_review(sid: &str) => |m, s, tx| (m.show_review)(s, sid, tx); |origin| PA::ShowReview { origin, sid: sid.to_owned() });
 defer_action!(sid true, open_review(sid: &str) => |m, s| (m.open_review)(s, sid); |origin| PA::OpenReview { origin, sid: sid.to_owned() });
 defer_action!(sid false, prepare_route(sid: &str) => |m, s| (m.prepare_route)(s, sid); |origin| PA::PrepareRoute { origin, sid: sid.to_owned() });

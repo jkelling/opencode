@@ -44,6 +44,10 @@ pub(crate) const HIDDEN_DOC_BUDGET: usize = 2 * 1024 * 1024;
 /// [`HIDDEN_DOC_BUDGET`], so a single 20 MiB log does not evict dozens of 20 KiB `.rs` tabs.
 pub(crate) const LARGE_DOC_THRESHOLD: usize = 512 * 1024;
 
+/// Settled upload rows are cheap, but a long-lived window can accumulate them across sessions;
+/// above this budget hidden-session settled rows are evicted before active ones.
+pub(crate) const HIDDEN_UPLOAD_BUDGET: usize = 64 * 1024;
+
 /// Kind of parsed preview dropped from a hidden tab whose raw `doc.text()` is still resident.
 /// Strictly mutually exclusive with `SessionFiles::tables` and `SessionFiles::html`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -92,6 +96,8 @@ impl FilesPane {
             )
             .saturating_add(self.replies.estimated_bytes())
             .saturating_add(self.media.estimated_bytes())
+            .saturating_add(self.uploads.estimated_bytes())
+            .saturating_add(self.downloads.estimated_bytes())
             .saturating_add(watches_bytes(&self.watches));
         let mut count_packed = |set: &std::sync::Arc<crate::path_index::PackedPaths>| -> usize {
             if !seen_packed.insert(std::sync::Arc::as_ptr(set).addr()) {
@@ -264,6 +270,8 @@ impl FilesPane {
     /// buffers off the UI thread via `bg-drop`.
     pub fn remove_session(&mut self, id: &str) {
         self.clear_script_pins(id);
+        self.uploads.forget_session(id);
+        self.downloads.forget_session(id);
         crate::markdown::evict_session(id);
         let Some(mut sess) = self.sessions.remove(id) else { return };
         for (_, mut doc) in sess.docs.drain() {
@@ -549,6 +557,18 @@ pub(crate) fn touch_or_restore_doc(host: &mut dyn FilesHost, sid: &str, path: &s
 pub(crate) fn trim_hidden_caches(host: &mut dyn FilesHost, visible: &[(String, String)]) -> bool {
     let side_open = host.side_open();
     let is_live = host.is_live();
+    let upload_trim = host.files().uploads.estimated_bytes() > HIDDEN_UPLOAD_BUDGET;
+    let upload_changed = if upload_trim {
+        let active = host.active_session_id().map(str::to_owned);
+        let pane = host.files_mut();
+        let affected = pane.uploads.prune_settled(2, 16, active.as_deref(), true);
+        for sid in &affected {
+            crate::upload::bump_rev(pane, sid);
+        }
+        !affected.is_empty()
+    } else {
+        false
+    };
 
     let mut hl_victims: Vec<(String, String)> = Vec::new();
     let mut preview_victims: Vec<(String, String)> = Vec::new();
@@ -697,7 +717,7 @@ pub(crate) fn trim_hidden_caches(host: &mut dyn FilesHost, visible: &[(String, S
     }
 
     if hl_victims.is_empty() && preview_victims.is_empty() && doc_victims.is_empty() {
-        return false;
+        return upload_changed;
     }
 
     // Borrowed keys: the set is done before `doc_victims` is consumed below.
@@ -727,5 +747,5 @@ pub(crate) fn trim_hidden_caches(host: &mut dyn FilesHost, visible: &[(String, S
             structural_change |= ws.evict_doc(&path);
         }
     }
-    structural_change
+    structural_change || upload_changed
 }

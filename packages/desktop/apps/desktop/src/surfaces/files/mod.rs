@@ -480,6 +480,10 @@ impl FilesHost for App {
         self.panels_key(ev, tx)
     }
 
+    fn open_upload_picker(&mut self, sid: &str, folder: Option<&str>, tx: &mut Tx) {
+        crate::files::split::upload_pick(self, sid, folder, tx);
+    }
+
     fn open_context_menu(
         &mut self,
         menu: Menu,

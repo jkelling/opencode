@@ -1198,7 +1198,7 @@ string_enum! {
         Process = "process",
         /// Make outbound HTTP and WebSocket connections (`Http`, `WebSocket`).
         Network = "network",
-        /// Write, rename, delete, download, or open workspace files externally (`Workspace.WriteFileAsync`, `CreateDirAsync`, `DeleteFileAsync`, `RenameFileAsync`, `SaveDownloadAsync`, `SaveFileAsAsync`, `OpenIn`).
+        /// Write, upload, rename, delete, download, or open workspace files externally (`Workspace.WriteFileAsync`, `CreateDirAsync`, `DeleteFileAsync`, `RenameFileAsync`, `UploadFiles`, `SaveDownloadAsync`, `SaveFileAsAsync`, `OpenIn`).
         WorkspaceWrite = "workspace-write",
         /// Create, attach to, and control workspace terminals (`Terminal`).
         Terminal = "terminal",

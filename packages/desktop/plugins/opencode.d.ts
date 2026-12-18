@@ -1,4 +1,4 @@
-// OpenCode plugin contract 1.22: TypeScript ambient declarations for Psychoscript JS plugins.
+// OpenCode plugin contract 1.23: TypeScript ambient declarations for Psychoscript JS plugins.
 // Generated from crates/opencode-plugin-spec/contract.json by `cargo run -p opencode-plugin-spec -- --write`. Do not edit.
 // Type-check plugins with `tsc --noEmit -p plugins/tsconfig.json`.
 
@@ -12841,6 +12841,17 @@ interface WorkspaceService {
     Relative(path: string, directory: string): string | null;
     /** Opens workspace file `path` in a tab of the session's side region, leaving the keyboard where it was. */
     OpenFile(sessionId: string, path: string, options?: OpenFileOptions): void;
+    /**
+     * Opens the file picker to upload files into the session's workspace, optionally targeting a workspace-relative folder.
+     * @capability workspace-write
+     * @since 1.23
+     */
+    UploadFiles(sessionId: string, folder?: string): void;
+    /**
+     * True while the workspace upload picker or queue is busy for the session.
+     * @since 1.23
+     */
+    Uploading(sessionId: string): boolean;
     /**
      * Atomically writes text or binary content to a path confined within the active workspace. Async: returns a Promise (call with `await` from an async handler, task or signal callback).
      * @capability workspace-write

@@ -586,7 +586,7 @@ impl Server {
     /// Raw bytes from `path` up to `limit` bytes (for explicit binary viewers such as PDF and
     /// Office documents whose payloads exceed the 16 MiB inline `/api/fs/read/` cap).
     pub async fn get_bytes_with_limit(&self, path: &str, limit: u64) -> Result<Vec<u8>, WireError> {
-        let timeout = if limit > (64 << 20) {
+        let timeout = if limit >= (64 << 20) {
             Duration::from_secs(300)
         } else {
             Duration::from_secs(60)

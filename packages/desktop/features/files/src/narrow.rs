@@ -1,4 +1,4 @@
-//! The narrow window's Files view (`gui-plugins/src/file/mobile.tsx`): a 40 pt header with All
+//! The narrow window's Files view (`gui-plugins/src/file/mobile.tsx`): a 44 pt header with All
 //! files and a tab per open file, over the file tree at the panel's full width while browsing,
 //! or the open file.
 
@@ -14,7 +14,7 @@ use opencode_ui::style::INSTANT;
 use opencode_ui::tab::TabExt;
 
 use crate::data::{file_tab_key, file_tab_path};
-use crate::{FilesHost, ops, view, viewer};
+use crate::{FilesHost, ops, upload, view, viewer};
 
 /// What a session's Files view shows: the tree (All files), or its selected file.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -90,18 +90,34 @@ pub fn view<H: FilesHost + PopupHost + 'static>(
         let path = selected.as_deref().and_then(file_tab_path);
         viewer::files_main(s, p, sid, &title, ws, path.as_deref(), false, false, notes)
     };
+    let uploading = s.files().uploads.busy_for(sid);
+    let mut strips = Vec::new();
+    if let Some(strip) = crate::download::view_strip::<H>(s, p, sid) {
+        strips.push(strip);
+    }
+    if !browsing && let Some(strip) = upload::view_strip_narrow::<H>(s, p, sid) {
+        strips.push(strip);
+    }
     col()
         .key("narrow-files")
         .w_full()
         .grow(1.0)
         .min_h(0.0)
-        .child(header::<H>(p, sid, &opened, selected.as_deref().filter(|_| !browsing)))
-        .child(col().key("narrow-files-body").w_full().grow(1.0).min_h(0.0).child(body))
+        .child(header::<H>(p, sid, &opened, selected.as_deref().filter(|_| !browsing), uploading))
+        .child(
+            col()
+                .key("narrow-files-body")
+                .w_full()
+                .grow(1.0)
+                .min_h(0.0)
+                .children(strips)
+                .child(body),
+        )
 }
 
 /// `session-mobile-files-header`: All files (`Button` small ghost, `mx-2`), then the open files
 /// as line tabs, under the strip's 1 px `border-base` rule.
-fn header<H: FilesHost + 'static>(p: &Pal, sid: &str, opened: &[String], selected: Option<&str>) -> El {
+fn header<H: FilesHost + 'static>(p: &Pal, sid: &str, opened: &[String], selected: Option<&str>, uploading: bool) -> El {
     let all = {
         let sid = sid.to_owned();
         row()
@@ -175,11 +191,31 @@ fn header<H: FilesHost + 'static>(p: &Pal, sid: &str, opened: &[String], selecte
             )
         },
     );
+    let upload_btn = {
+        let sid = sid.to_owned();
+        let btn = row()
+            .key("narrow-files-upload")
+            .role("button")
+            .label_static(t!("rune.files.upload"))
+            .help(t!("rune.files.upload"))
+            .size(44.0, 44.0)
+            .center()
+            .radius(6.0)
+            .hover_motion(INSTANT, INSTANT)
+            .child(icon(&ic::CLOUD_UPLOAD, 18.0).color(p.icon_muted));
+        if uploading {
+            btn.disabled(true).busy(true).layer_opacity(0.5).hit()
+        } else {
+            btn.hover(p.hover).on_press(move |s: &mut H, tx: &mut Tx| {
+                upload::pick_upload(s, &sid, None, tx);
+            })
+        }
+    };
     row()
         .key("narrow-files-header")
         .w_full()
-        .h(40.0)
-        .min_h(40.0)
+        .h(44.0)
+        .min_h(44.0)
         .center_y()
         .child(all)
         .child(
@@ -191,4 +227,5 @@ fn header<H: FilesHost + 'static>(p: &Pal, sid: &str, opened: &[String], selecte
                 .child(el().key("rule").pin(Some(-8.0), None, Some(-8.0), Some(0.0)).h(1.0).fill(p.border))
                 .child(tabs),
         )
+        .child(upload_btn)
 }
