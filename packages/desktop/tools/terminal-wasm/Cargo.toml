@@ -18,7 +18,7 @@ memchr = "2"
 rune-core = { path = "rune-shim", package = "terminal-rune-shim" }
 
 [build-dependencies]
-sha2 = "0.10"
+rune-sha = { git = "https://github.com/anomalyco/rune", rev = "974a6c17c2a99c0d04e817ebe3fb7d29394bd37b", default-features = false }
 
 [profile.release]
 opt-level = "z"
