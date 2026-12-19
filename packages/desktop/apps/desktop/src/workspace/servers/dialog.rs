@@ -365,12 +365,30 @@ fn run(s: &mut App, effect: Effect, tx: &mut Tx) {
         Effect::TimerStop => {}
         // Settings' per-server pages follow the server saved (`onServerChange` selects it).
         Effect::Save(Save::Add(mut server)) => {
+            // A sign-in through the Add/Edit server dialog for the hosting page's own server
+            // must always update the page-server credentials in place, even when the same URL
+            // already has a saved entry (otherwise the page server stays signed out in a loop).
             if cfg!(target_arch = "wasm32")
-                && super::find(&server.http.url, |_| ()).is_none()
                 && let Some(own) = super::runtime::own_server()
                 && super::runtime::same_endpoint_base(&server.http.url, &own.base)
             {
+                // Re-pairing an address already in the registry keeps its display name (#64139).
+                let saved = super::find(&server.http.url, |_| ()).is_some();
+                if saved
+                    && server.name.is_none()
+                    && let Some(existing) = super::find(&server.http.url, |e| e.name.clone()).flatten()
+                {
+                    server.name = Some(existing);
+                }
                 apply_page_server_auth(s, &own, &server, tx);
+                // Keep an existing saved duplicate of the page server in sync with the
+                // credentials that just signed the page in.
+                if saved {
+                    let key = super::key_for_url(&server.http.url);
+                    follow(s, &server.http.url);
+                    super::add(s, server);
+                    super::health::nudge(s, &key, tx);
+                }
                 return;
             }
             // Re-pairing an address already in the registry keeps its display name (#64139).
